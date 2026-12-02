@@ -73,6 +73,7 @@ if(RW_BUILD_PLUGIN)
     target_include_directories(rwhosttest PRIVATE src/plugin)
     target_compile_definitions(rwhosttest PRIVATE
       JUCE_WEB_BROWSER=1 JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1 JUCE_MODAL_LOOPS_PERMITTED=1
+      RW_STATE_V1="${CMAKE_CURRENT_SOURCE_DIR}/tools/state_v1.b64"
       JucePlugin_Name="Roomwalker" JucePlugin_VSTNumMidiInputs=0 JucePlugin_VSTNumMidiOutputs=0)
     target_link_libraries(rwhosttest PRIVATE rwcore RoomwalkerData juce::juce_audio_utils juce::juce_gui_extra juce::juce_recommended_config_flags)
   endif()

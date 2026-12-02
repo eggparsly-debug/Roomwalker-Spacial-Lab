@@ -18,6 +18,10 @@ The plugin window needs the Microsoft Edge WebView2 Runtime, which is already on
 - Input Gain, Direct Sound, Early Reflections, Reverb Tail and Pitch Bend can also be automated.
 - Rooms, paths and settings save with the project.
 
+## Editor-only updates
+
+From version 1.1 the plugin looks for `Documents\Roomwalker\index.html`. When that file is the same editor version as the plugin or newer, the plugin window uses it instead of its built-in editor, so editor changes are one file to drop in. Delete the file to go back to the built-in editor. Changes to the sound still need a new `Roomwalker.vst3`.
+
 ## Building
 
 Push to GitHub and the Actions workflow builds the VST3, or build locally with CMake 3.22+ and Visual Studio 2022:

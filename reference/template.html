@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="rw-ui" content="2">
 <title>Roomwalker Spatial Lab</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -50,6 +51,12 @@ aside { background: var(--panel); overflow-y: auto; display: flex; flex-directio
 .track .row { display: flex; align-items: center; gap: 4px; }
 .track input.name { flex: 1 1 0; width: 0; background: transparent; border: 0; font-weight: 600; min-width: 0; padding: 2px; }
 .mini { flex: none; }
+.mini.eye { display: inline-grid; place-items: center; }
+.mini.eye.off { color: var(--dim); }
+.track.hid { opacity: .62; padding: 3px 8px; gap: 0; }
+.track.hid.sel { opacity: 1; }
+.viewbtns { padding: 0 10px 4px; }
+.viewbtns button { flex: 1 1 auto; min-height: 26px; font-size: 13px; }
 .track select { width: 100%; }
 .mini { min-height: 24px; width: 26px; padding: 0; font: 500 12px var(--mono); }
 .meter { height: 4px; background: var(--paper-deep); border-radius: 2px; overflow: hidden; }

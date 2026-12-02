@@ -46,6 +46,12 @@ jobs:
           name: Roomwalker-VST3-Windows
           path: build/Roomwalker_artefacts/Release/VST3/
 
+      - name: Upload editor page (drop into Documents\Roomwalker for editor-only updates)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Roomwalker-Editor
+          path: src/ui/index.html
+
       - name: Zip for release
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh

@@ -90,6 +90,13 @@ int main()
         pump();
 
         // saved projects reload their room, path and parameters
+        // hiding a track is saved with the project and does not change its sound
+        ha.playing = false; run(*a, ha, 600);                       // settle with the sound standing still
+        auto loudBefore = run(*a, ha, 300);
+        a->uiMessage(sceneWith(*a, [&](rw::Json& s) { track(s, idA)->set("hidden", rw::Json::boolean(true)); }));
+        pump(); auto loudHidden = run(*a, ha, 300); ha.playing = true;
+        check("Hidden tracks keep playing unchanged", std::abs(loudHidden.first - loudBefore.first) < loudBefore.first * 0.02 + 1e-6, juce::String(loudBefore.first, 4) + " vs " + juce::String(loudHidden.first, 4));
+
         juce::MemoryBlock stA, stB; a->getStateInformation(stA); b->getStateInformation(stB);
         a.reset(); b.reset();
         Head hc; std::unique_ptr<RoomwalkerProcessor> c(static_cast<RoomwalkerProcessor*>(createPluginFilter())), d(static_cast<RoomwalkerProcessor*>(createPluginFilter()));
@@ -99,8 +106,16 @@ int main()
         auto sc = scene(*c);
         check("Saved room comes back", std::abs(sc.get("room").num("height") - 9) < 1e-9);
         check("Saved path comes back", track(sc, c->trackId())->get("motion").get("keys").size() == 2);
+        check("Hidden setting comes back", track(sc, c->trackId())->truthy("hidden"));
         check("Saved parameters come back", std::abs(paramValue(*d, 2) - 0.4f) < 0.002f);
 
+        {   // a state blob written by the released 1.0 plugin, before hiding existed
+            Head h0; std::unique_ptr<RoomwalkerProcessor> e(static_cast<RoomwalkerProcessor*>(createPluginFilter()));
+            juce::MemoryBlock v1; v1.fromBase64Encoding(juce::File(RW_STATE_V1).loadFileAsString().trim());
+            e->setStateInformation(v1.getData(), (int) v1.getSize()); pump();
+            auto s1 = scene(*e);
+            check("Projects saved by version 1.0 load", std::abs(s1.get("room").num("height") - 9) < 1e-9 && track(s1, e->trackId())->get("motion").get("keys").size() == 2 && std::abs(paramValue(*e, 0) - 0.5f) < 0.002f);
+        }
         // nasty hosts: sample-rate changes, odd buffer sizes, blocks larger than promised
         c->setPlayHead(&hc); c->setPlayConfigDetails(2, 2, 96000, 64); c->prepareToPlay(96000, 64); pump();
         bool finite = true; double peak = 0;

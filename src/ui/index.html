@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="rw-ui" content="2">
 <title>Roomwalker Spatial Lab</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -50,6 +51,12 @@ aside { background: var(--panel); overflow-y: auto; display: flex; flex-directio
 .track .row { display: flex; align-items: center; gap: 4px; }
 .track input.name { flex: 1 1 0; width: 0; background: transparent; border: 0; font-weight: 600; min-width: 0; padding: 2px; }
 .mini { flex: none; }
+.mini.eye { display: inline-grid; place-items: center; }
+.mini.eye.off { color: var(--dim); }
+.track.hid { opacity: .62; padding: 3px 8px; gap: 0; }
+.track.hid.sel { opacity: 1; }
+.viewbtns { padding: 0 10px 4px; }
+.viewbtns button { flex: 1 1 auto; min-height: 26px; font-size: 13px; }
 .track select { width: 100%; }
 .mini { min-height: 24px; width: 26px; padding: 0; font: 500 12px var(--mono); }
 .meter { height: 4px; background: var(--paper-deep); border-radius: 2px; overflow: hidden; }
@@ -1347,6 +1354,12 @@ function validScene(s) {
   return !!s && s.version === 1 && s.room && Array.isArray(s.room.verts) && s.room.verts.length >= 3 && Array.isArray(s.tracks) && s.tracks.length >= 1 && s.tracks.length <= MAX_TRACKS &&
     s.tracks.every(t => t.motion && Array.isArray(t.motion.keys) && t.motion.keys.length >= 1) && s.listener;
 }
+// Hidden tracks keep playing; they only drop out of the room views. The track being edited always shows.
+const shown = t => !t.hidden || t.id === selTrack || (PLUGIN && t.id === PLUGIN.ownId);
+const visible = () => scene.tracks.filter(shown);
+const EYE = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M1 8s2.6-4.5 7-4.5S15 8 15 8s-2.6 4.5-7 4.5S1 8 1 8z" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="8" cy="8" r="2" fill="currentColor"/></svg>';
+const EYE_OFF = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M1 8s2.6-4.5 7-4.5S15 8 15 8s-2.6 4.5-7 4.5S1 8 1 8z" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".45"/><path d="M2.5 13.5l11-11" stroke="currentColor" stroke-width="1.6"/></svg>';
+function setHidden(list, value) { pushUndo(); list.forEach(t => (t.hidden = value)); changed(); renderTracks(); renderHeader(); dirty = true; }
 const track = () => scene.tracks.find(t => t.id === selTrack) || scene.tracks[0];
 const ink = t => INKS[(t.id - 1) % INKS.length];
 const pathLen = t => t.motion.bars * D.BEATS_PER_BAR;
@@ -1563,8 +1576,12 @@ function renderTracks() {
   const add = el('button', { textContent: 'Add track', disabled: scene.tracks.length >= MAX_TRACKS, onclick: addTrack });
   left.append(el('div', { class: 'head' }, el('span', { class: 'cap', textContent: 'Tracks' }), PLUGIN ? '' : add));
   if (PLUGIN) left.append(el('p', { class: 'note linknote', textContent: 'Add Roomwalker to another track and it joins this room.' }));
+  const keepId = PLUGIN ? PLUGIN.ownId : selTrack, hiddenCount = scene.tracks.filter(t => t.hidden).length;
+  if (scene.tracks.length > 1) left.append(el('div', { class: 'btns viewbtns' },
+    el('button', { textContent: 'Hide others', disabled: scene.tracks.every(t => t.id === keepId || t.hidden), onclick: () => setHidden(scene.tracks.filter(t => t.id !== keepId), true) }),
+    el('button', { textContent: hiddenCount ? 'Show all (' + hiddenCount + ' hidden)' : 'Show all', disabled: !hiddenCount, onclick: () => setHidden(scene.tracks, false) })));
   scene.tracks.forEach(t => {
-    const card = el('div', { class: 'track' + (t.id === selTrack ? ' sel' : '') });
+    const card = el('div', { class: 'track' + (t.id === selTrack ? ' sel' : '') + (t.hidden ? ' hid' : '') });
     card.style.setProperty('--ink', ink(t));
     card.onclick = () => {
       if (selTrack === t.id) return;
@@ -1572,6 +1589,7 @@ function renderTracks() {
       // keep the card in place so a dropdown or name field opened by this click stays open
       left.querySelectorAll('.track').forEach(c => c.classList.toggle('sel', c === card));
       renderInspector(); dirty = true;
+      if (scene.tracks.some(x => x.hidden)) renderTracks();
     };
     const name = el('input', { class: 'name', value: t.name, 'aria-label': 'Track name', maxLength: 18, onchange: () => { t.name = name.value || 'Track'; t.hostName = false; changed(); renderInspector(); } });
     const m = el('button', { class: 'mini' + (t.mute ? ' on' : ''), textContent: 'M', title: 'Mute', 'aria-label': 'Mute ' + t.name, onclick: () => { t.mute = !t.mute; changed(); renderTracks(); } });
@@ -1584,7 +1602,13 @@ function renderTracks() {
       t.sound = sound.value; t.fileName = undefined; audio.syncLoops(); changed(); renderTracks();
     };
     const meter = el('div', { class: 'meter' }, el('i', { id: 'meter' + t.id }));
-    card.append(el('div', { class: 'row' }, name, m, s));
+    const own = PLUGIN && t.id === PLUGIN.ownId;
+    const eye = el('button', { class: 'mini eye' + (t.hidden ? ' off' : ''), title: own ? 'This plugin\u2019s track always shows' : t.hidden ? 'Show in the room' : 'Hide from the room (it keeps playing)',
+      'aria-label': (t.hidden ? 'Show ' : 'Hide ') + t.name, 'aria-pressed': String(!!t.hidden), disabled: own,
+      onclick: e => { e.stopPropagation(); setHidden([t], !t.hidden); } });
+    eye.innerHTML = t.hidden ? EYE_OFF : EYE;
+    card.append(el('div', { class: 'row' }, name, eye, m, s));
+    if (t.hidden) { left.append(card); return; }   // hidden tracks collapse to one line
     if (PLUGIN) { if (t.id === PLUGIN.ownId) card.append(el('span', { class: 'cap', textContent: 'This plugin' })); } else card.append(sound);
     card.append(meter);
     left.append(card);
@@ -1882,7 +1906,7 @@ function drawPlan() {
     g.fillRect(toX(p.x) - 4, toY(p.y) - 4, 8, 8); g.strokeRect(toX(p.x) - 4, toY(p.y) - 4, 8, 8);
   });
 
-  scene.tracks.forEach(t => {
+  visible().forEach(t => {
     const on = t.id === selTrack, pts = samplePath(t, t.motion.keys.length > 1 ? 90 : 1), c = ink(t);
     if (t.motion.keys.length > 1) {
       g.strokeStyle = c; g.globalAlpha = on ? 0.95 : 0.42; g.lineWidth = on ? 2 : 1.3; g.setLineDash(on ? [] : [5, 4]);
@@ -1933,7 +1957,7 @@ function planPick(x, y) {
   const L = scene.listener, near = (a, b, r) => Math.hypot(a - x, b - y) <= r;
   if (near(toX(L.x) + Math.cos(L.yaw) * 27, toY(L.y) - Math.sin(L.yaw) * 27, 10)) return { type: 'yaw' };
   if (near(toX(L.x), toY(L.y), 13)) return { type: 'listener' };
-  const order = [track(), ...scene.tracks.filter(t => t.id !== selTrack)];
+  const order = [track(), ...visible().filter(t => t.id !== selTrack)];
   for (const t of order) for (let i = 0; i < t.motion.keys.length; i++) { const k = t.motion.keys[i]; if (near(toX(k.x), toY(k.y), 10)) return { type: 'key', track: t, index: i }; }
   const v = scene.room.verts;
   for (let i = 0; i < v.length; i++) if (near(toX(v[i].x), toY(v[i].y), 9)) return { type: 'vertex', index: i };
@@ -2018,7 +2042,7 @@ function drawPersp() {
     c.forEach((p, i) => { const q = c[(i + 1) % 4]; loop([{ x: p.x, y: p.y, z: 0 }, { x: q.x, y: q.y, z: 0 }, { x: q.x, y: q.y, z: hgt }, { x: p.x, y: p.y, z: hgt }], 'rgba(200,220,245,.16)', 'rgba(233,241,248,.7)', 1); });
   });
   drawRays(g, map);
-  scene.tracks.forEach(t => {
+  visible().forEach(t => {
     const on = t.id === selTrack, c = ink(t);
     if (t.motion.keys.length > 1) {
       const pts = samplePath(t, 90);
@@ -2063,7 +2087,7 @@ function drawRadar(g, w) {
   g.fillStyle = '#fff'; g.beginPath(); g.arc(cx, cy, 5, 0, 7); g.fill();
   g.beginPath(); g.moveTo(cx - 3, cy - 4); g.lineTo(cx + 3, cy - 4); g.lineTo(cx, cy - 10); g.fill();
   let selected = null;
-  scene.tracks.forEach(t => {
+  visible().forEach(t => {
     const p = D.evalPath(t.motion, beat), info = placeWords(t, p), on = t.id === selTrack, r = scale(info.d), a = Math.atan2(info.l, info.f);
     g.fillStyle = ink(t); g.globalAlpha = on ? 1 : 0.65;
     g.beginPath(); g.arc(cx - Math.sin(a) * r, cy - Math.cos(a) * r, on ? 5 : 3.5, 0, 7); g.fill(); g.globalAlpha = 1;
@@ -2078,7 +2102,7 @@ function drawRadar(g, w) {
 function perspPick(x, y) {
   const P = projector(cam.c.clientWidth, cam.c.clientHeight);
   let best = null, bd = 13;
-  [track(), ...scene.tracks.filter(t => t.id !== selTrack)].forEach(t => t.motion.keys.forEach((k, i) => { const q = P(k), d = Math.hypot(q[0] - x, q[1] - y); if (d < bd) { bd = d; best = { track: t, index: i }; } }));
+  [track(), ...visible().filter(t => t.id !== selTrack)].forEach(t => t.motion.keys.forEach((k, i) => { const q = P(k), d = Math.hypot(q[0] - x, q[1] - y); if (d < bd) { bd = d; best = { track: t, index: i }; } }));
   return best;
 }
 cam.c.addEventListener('pointerdown', e => {
@@ -2104,10 +2128,11 @@ cam.c.addEventListener('wheel', e => { e.preventDefault(); cam.zoom = clamp(cam.
 
 /* ------------------------------------------------------------------ timeline */
 const tl = { c: $('timeline'), drag: null, left: 86, ruler: 22, lane: 24 };
-function layoutTimeline() { tl.c.style.height = tl.ruler + tl.lane * scene.tracks.length + 4 + 'px'; dirty = true; }
+function layoutTimeline() { const h = tl.ruler + tl.lane * Math.max(1, visible().length) + 4 + 'px'; if (tl.c.style.height !== h) tl.c.style.height = h; dirty = true; }
 const beatX = (b, w) => tl.left + (b / span()) * (w - tl.left - 10);
 const xBeat = (x, w) => ((x - tl.left) / (w - tl.left - 10)) * span();
 function drawTimeline() {
+  layoutTimeline();
   const { g, w, h } = fit(tl.c);
   g.fillStyle = '#0b1e3a'; g.fillRect(0, 0, w, h);
   const sp = span(), bars = sp / D.BEATS_PER_BAR, every = bars > 16 ? 4 : bars > 8 ? 2 : 1;
@@ -2118,7 +2143,7 @@ function drawTimeline() {
     g.strokeStyle = bar ? 'rgba(160,195,235,.32)' : 'rgba(160,195,235,.1)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, bar ? 3 : tl.ruler - 5); g.lineTo(x, h); g.stroke();
     if (bar && (b / D.BEATS_PER_BAR) % every === 0 && b < sp) { g.fillStyle = COL.dim; g.fillText(String(b / D.BEATS_PER_BAR + 1), x + 4, 11); }
   }
-  scene.tracks.forEach((t, i) => {
+  visible().forEach((t, i) => {
     const y = tl.ruler + i * tl.lane, on = t.id === selTrack, c = ink(t), m = t.motion, len = pathLen(t);
     if (on) { g.fillStyle = 'rgba(160,195,235,.12)'; g.fillRect(0, y, w, tl.lane); }
     g.strokeStyle = 'rgba(160,195,235,.16)'; g.beginPath(); g.moveTo(0, y + tl.lane + 0.5); g.lineTo(w, y + tl.lane + 0.5); g.stroke();
@@ -2153,7 +2178,7 @@ tl.c.addEventListener('pointerdown', e => {
   const [x, y] = local(e, tl.c), w = tl.c.clientWidth;
   tl.c.setPointerCapture(e.pointerId);
   if (y < tl.ruler) { tl.drag = { type: 'seek' }; seek(clamp(xBeat(x, w), 0, span())); return; }
-  const lane = Math.floor((y - tl.ruler) / tl.lane), t = scene.tracks[lane]; if (!t) return;
+  const lane = Math.floor((y - tl.ruler) / tl.lane), t = visible()[lane]; if (!t) return;
   if (selTrack !== t.id) { selTrack = t.id; selKey = null; renderTracks(); }
   tab = 'track';
   if (t.motion.mode === 'automation') { pushUndo(); tl.drag = { type: 'auto', t }; t.motion.auto = clamp(xBeat(x, w) / span(), 0, 1); sendParam(t, 'pos', t.motion.auto); changed(); renderInspector(); return; }

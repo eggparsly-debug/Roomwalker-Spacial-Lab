@@ -18,14 +18,36 @@ juce::String bridgeScript(RoomwalkerProcessor& p)
       << "})();\n";
     return s;
 }
+// Editor version stamped in the page as <meta name="rw-ui" content="N">
+int pageVersion(const juce::String& html)
+{
+    const auto at = html.indexOf("name=\"rw-ui\" content=\"");
+    return at < 0 ? 0 : html.substring(at + 22).getIntValue();
+}
+// Documents\Roomwalker\index.html replaces the built-in editor when it is the same version or newer,
+// so editor-only updates are one file to drop in. An older or broken file is ignored.
+juce::File overrideFile() { return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("Roomwalker").getChildFile("index.html"); }
 std::optional<juce::WebBrowserComponent::Resource> resource(const juce::String& url)
 {
     auto path = url.upToFirstOccurrenceOf("?", false, false);
     if (path == "/" || path == "/index.html") {
         juce::WebBrowserComponent::Resource r;
+        r.mimeType = "text/html";
+        const juce::String builtIn = juce::String::fromUTF8(BinaryData::index_html, BinaryData::index_htmlSize);
+        const auto file = overrideFile();
+        if (file.existsAsFile() && file.getSize() < 8 * 1024 * 1024) {
+            juce::MemoryBlock mb;
+            if (file.loadFileAsData(mb)) {
+                const juce::String html = juce::String::fromUTF8((const char*) mb.getData(), (int) mb.getSize());
+                if (pageVersion(html) >= pageVersion(builtIn) && html.contains("__RW_PLUGIN")) {
+                    auto* d = static_cast<const std::byte*>(mb.getData());
+                    r.data.assign(d, d + mb.getSize());
+                    return r;
+                }
+            }
+        }
         auto* d = reinterpret_cast<const std::byte*>(BinaryData::index_html);
         r.data.assign(d, d + BinaryData::index_htmlSize);
-        r.mimeType = "text/html";
         return r;
     }
     return std::nullopt;
